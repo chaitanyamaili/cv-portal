@@ -1,0 +1,37 @@
+x-service: &svc
+  build: ./services
+  image: cvtool-services
+  env_file: .env
+  networks: [internal]
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+    start_period: 5s
+
+services:
+  score-svc:
+    <<: *svc
+    command: ["uvicorn", "cvtool.score.app:app", "--host", "0.0.0.0", "--port", "8080"]
+  rewrite-svc:
+    <<: *svc
+    command: ["uvicorn", "cvtool.rewrite.app:app", "--host", "0.0.0.0", "--port", "8080"]
+  cover-svc:
+    <<: *svc
+    command: ["uvicorn", "cvtool.cover.app:app", "--host", "0.0.0.0", "--port", "8080"]
+  web:
+    image: nginx:alpine
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+    networks: [internal]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+networks:
+  internal: {}
