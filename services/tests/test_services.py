@@ -164,3 +164,37 @@ def test_log_has_no_cv_text(docx_cv_bytes, caplog):
     assert r.status_code == 200
     assert "SECRET-MARKER-123" not in caplog.text
     assert any("user=u-1" in rec.getMessage() for rec in caplog.records)
+
+
+def test_access_log_emits_without_caplog(text_pdf_bytes, monkeypatch):
+    """Production has no root logging config: our logger must emit INFO on its own."""
+    from cvtool.common.app import create_app
+
+    create_app("score")
+    create_app("score")  # idempotent: no duplicate handler
+    access = logging.getLogger("cvtool.access")
+    handlers = [h for h in access.handlers if getattr(h, "_cvtool_access", False)]
+    assert len(handlers) == 1
+    assert access.getEffectiveLevel() <= logging.INFO
+
+    stream = io.StringIO()
+    monkeypatch.setattr(handlers[0], "stream", stream)
+    post("score", text_pdf_bytes, headers={"X-User-Id": "u-9"})
+    assert "service=score user=u-9 path=/ status=200" in stream.getvalue()
+
+
+def test_unhandled_exception_logs_500(monkeypatch):
+    from cvtool.common.app import create_app
+
+    app = create_app("boom")
+
+    @app.get("/explode")
+    def explode():
+        raise RuntimeError("x")
+
+    handler = next(h for h in logging.getLogger("cvtool.access").handlers if getattr(h, "_cvtool_access", False))
+    stream = io.StringIO()
+    monkeypatch.setattr(handler, "stream", stream)
+    r = TestClient(app, raise_server_exceptions=False).get("/explode")
+    assert r.status_code == 500
+    assert "service=boom user=- path=/explode status=500" in stream.getvalue()

@@ -10,7 +10,18 @@ from cvtool.common.llm import LLMError, LLMTimeout, complete_json
 log = logging.getLogger("cvtool.access")
 
 
+def _configure_access_log() -> None:
+    """Uvicorn configures only its own loggers; make ours emit INFO to stderr, once."""
+    log.setLevel(logging.INFO)
+    if not any(getattr(h, "_cvtool_access", False) for h in log.handlers):
+        handler = logging.StreamHandler()  # stderr
+        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+        handler._cvtool_access = True
+        log.addHandler(handler)
+
+
 def create_app(name: str) -> FastAPI:
+    _configure_access_log()
     MultiPartParser.spool_max_size = 6 * 1024 * 1024
     app = FastAPI(title=f"cvtool-{name}")
 
@@ -28,15 +39,19 @@ def create_app(name: str) -> FastAPI:
 
     @app.middleware("http")
     async def _access_log(request: Request, call_next):
-        response = await call_next(request)
-        log.info(
-            "service=%s user=%s path=%s status=%s",
-            name,
-            request.headers.get("x-user-id", "-"),
-            request.url.path,
-            response.status_code,
-        )
-        return response
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            log.info(
+                "service=%s user=%s path=%s status=%s",
+                name,
+                request.headers.get("x-user-id", "-"),
+                request.url.path,
+                status,
+            )
 
     return app
 
