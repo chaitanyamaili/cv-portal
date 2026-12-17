@@ -1,2 +1,10 @@
 .superpowers/
 .worktrees/
+.env
+kong/kong.yml
+kong/*.pem
+web/config.js
+__pycache__/
+.venv/
+.pytest_cache/
+*.egg-info/
