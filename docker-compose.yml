@@ -33,5 +33,30 @@ services:
       timeout: 5s
       retries: 10
 
+  kong:
+    image: kong:3.9
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_UNTRUSTED_LUA_SANDBOX_REQUIRES: cjson.safe
+      KONG_NGINX_HTTP_CLIENT_BODY_BUFFER_SIZE: 6m
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_ADMIN_LISTEN: 127.0.0.1:8001
+    ports: ["8000:8000"]
+    volumes:
+      - ./kong/kong.yml:/kong/kong.yml:ro
+    networks: [internal]
+    restart: unless-stopped
+    depends_on:
+      web: {condition: service_healthy}
+      score-svc: {condition: service_healthy}
+      rewrite-svc: {condition: service_healthy}
+      cover-svc: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 networks:
   internal: {}

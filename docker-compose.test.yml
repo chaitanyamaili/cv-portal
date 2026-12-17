@@ -1,0 +1,10 @@
+services:
+  score-svc:
+    environment:
+      LLM_BACKEND: fake
+  rewrite-svc:
+    environment:
+      LLM_BACKEND: fake
+  cover-svc:
+    environment:
+      LLM_BACKEND: fake

@@ -1,0 +1,49 @@
+# Rendered by scripts/render_kong.py into kong/kong.yml (gitignored).
+_format_version: "3.0"
+
+services:
+  - name: web
+    url: http://web:80
+    routes:
+      - name: web
+        paths: ["/"]
+{% for api in apis %}
+  - name: {{ api.name }}
+    url: http://{{ api.name }}-svc:8080
+    read_timeout: 120000
+    routes:
+      - name: {{ api.name }}
+        paths: ["/api/{{ api.name }}"]
+        strip_path: true
+        plugins:
+          - name: pre-function
+            config:
+              access:
+                - |
+                  {{ user_id_lua | indent(18) }}
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify: [exp]
+              uri_param_names: []
+          - name: rate-limiting
+            config:
+              minute: {{ api.minute }}
+              day: {{ api.day }}
+              limit_by: header
+              header_name: X-User-Id
+              policy: local
+              fault_tolerant: false
+          - name: request-size-limiting
+            config:
+              allowed_payload_size: 5
+              size_unit: megabytes
+{% endfor %}
+
+consumers:
+  - username: supabase
+    jwt_secrets:
+      - key: {{ jwt_issuer | tojson }}
+        algorithm: ES256
+        rsa_public_key: |
+          {{ public_key_pem | indent(10) }}
