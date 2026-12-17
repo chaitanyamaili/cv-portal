@@ -38,7 +38,9 @@ def user(name):
 
 
 def token(sub, iss=ISS, exp_seconds=300):
-    claims = {"sub": sub, "iss": iss, "exp": int(time.time()) + exp_seconds}
+    claims = {"iss": iss, "exp": int(time.time()) + exp_seconds}
+    if sub is not None:
+        claims["sub"] = sub
     return jwt.encode(claims, _read("GW_PRIVATE_KEY"), algorithm="ES256")
 
 
@@ -131,6 +133,30 @@ def test_spoofed_user_header_ignored():
         assert get("/api/cover/health", c).status_code == 200
     r = get("/api/cover/health", {**c, "X-User-Id": "someone-else"})
     assert r.status_code == 429
+
+
+@pytest.mark.parametrize("name", ["X_User_Id", "X_User-Id", "X-User_Id"])
+def test_underscore_spoof_ignored(name):
+    # Kong enables underscores_in_headers, so these all fill $http_x_user_id.
+    fresh_minute()
+    u = bearer(token(user("u")))
+    for _ in range(3):
+        assert get("/api/rewrite/health", u).status_code == 200
+    assert get("/api/rewrite/health", {**u, name: "other"}).status_code == 429
+
+
+@pytest.mark.parametrize("prefix", ["xBearer", "Token Bearer"])
+def test_malformed_bearer_with_underscore_spoof_rejected(prefix):
+    # jwt's unanchored regex still finds the token in these; we must not let
+    # them through without a per-user identity.
+    tok = token(user("malformed"))
+    for _ in range(6):
+        headers = {"Authorization": f"{prefix} {tok}", "X_User_Id": uuid.uuid4().hex}
+        assert get("/api/rewrite/health", headers).status_code == 401
+
+
+def test_token_without_sub_401():
+    assert get("/api/score/health", bearer(token(None))).status_code == 401
 
 
 def test_limits_are_per_route():
