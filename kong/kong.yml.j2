@@ -7,6 +7,18 @@ services:
     routes:
       - name: web
         paths: ["/"]
+{% if oracle %}
+        # Plain HTTP gets a 308 to HTTPS, so tokens never cross port 80.
+        protocols: [https]
+        https_redirect_status_code: 308
+{% endif %}
+{% if oracle %}
+      # HTTP-only route so Let's Encrypt's HTTP-01 challenge reaches the acme
+      # plugin instead of being redirected (Kong acme docs: "dummy route").
+      - name: acme-challenge
+        paths: ["/.well-known/acme-challenge"]
+        protocols: [http]
+{% endif %}
 {% for api in apis %}
   - name: {{ api.name }}
     url: http://{{ api.name }}-svc:8080
@@ -15,6 +27,11 @@ services:
       - name: {{ api.name }}
         paths: ["/api/{{ api.name }}"]
         strip_path: true
+{% if oracle %}
+        # Plain HTTP gets a 308 to HTTPS, so tokens never cross port 80.
+        protocols: [https]
+        https_redirect_status_code: 308
+{% endif %}
         plugins:
           - name: pre-function
             config:

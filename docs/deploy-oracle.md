@@ -131,10 +131,12 @@ repeated failures, so confirm DNS and port 80 first. The endpoint behavior
 was checked against the plugin source in the `kong:3.9` image; the full
 issuance flow has not been run.
 
-Warning: port 80 serves plain HTTP. Never send a token or log in over it;
-use the `https://` URL. Add an HTTP-to-HTTPS redirect before real use, keeping
-`/.well-known/acme-challenge` on HTTP so certificate renewal still works.
-The Kong config does not have one yet.
+With `--oracle`, every route answers plain HTTP with a `308` redirect to
+`https://`, so a token is never sent over port 80. The one exception is an
+HTTP-only `acme-challenge` route on `/.well-known/acme-challenge`, which lets
+Let's Encrypt reach the acme plugin for issuance and renewal. (Checked locally
+with a self-signed cert: `http://` → 308, challenge path not redirected,
+`https://` API needs a token.)
 
 ## 8. Supabase
 
