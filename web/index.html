@@ -1,5 +1,61 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>CV tool</title></head>
-<body><h1>CV tool</h1></body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CV tool</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+    section { margin: 1rem 0; }
+    label { display: block; margin: .75rem 0 .25rem; font-weight: 600; }
+    textarea { width: 100%; min-height: 10rem; box-sizing: border-box; }
+    #status { margin: 1rem 0; padding: .5rem .75rem; border-radius: 4px; background: #eef; }
+    #status.error { background: #fee; color: #900; }
+    #status:empty { display: none; }
+    #results h2 { margin-bottom: .25rem; }
+    pre { white-space: pre-wrap; background: #f6f6f6; padding: .75rem; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>CV tool</h1>
+  <div id="status" role="status"></div>
+
+  <section id="login" hidden>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="email">
+    <button id="send-link" type="button">Send magic link</button>
+  </section>
+
+  <section id="app" hidden>
+    <p>Logged in as <strong id="user-email"></strong>
+      <button id="logout" type="button">Log out</button>
+      <button id="copy-token" type="button">Copy access token</button></p>
+
+    <label for="cv">CV (PDF or DOCX, max 5 MB)</label>
+    <input id="cv" type="file" accept=".pdf,.docx">
+
+    <label for="jd">Job description</label>
+    <textarea id="jd"></textarea>
+
+    <label for="tone">Cover letter tone</label>
+    <select id="tone">
+      <option value="professional">Professional</option>
+      <option value="warm">Warm</option>
+      <option value="enthusiastic">Enthusiastic</option>
+      <option value="concise">Concise</option>
+    </select>
+
+    <p>
+      <button id="btn-score" type="button">Score</button>
+      <button id="btn-rewrite" type="button">Rewrite</button>
+      <button id="btn-cover" type="button">Cover letter</button>
+    </p>
+  </section>
+
+  <section id="results"></section>
+
+  <script src="config.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
 </html>
