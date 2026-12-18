@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.1";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const $ = (id) => document.getElementById(id);
@@ -87,7 +87,7 @@ function init(supabase) {
 
     const buttons = document.querySelectorAll("#app button");
     buttons.forEach((b) => (b.disabled = true));
-    setStatus("Working… this can take up to a minute.");
+    setStatus("Working… this can take a minute or two.");
     $("results").replaceChildren();
     try {
       const resp = await fetch(path, {
@@ -112,7 +112,7 @@ function init(supabase) {
       let json = null;
       try { json = await resp.json(); } catch { /* non-JSON body */ }
       if (!resp.ok) {
-        setStatus(detailText(json?.detail) || `Request failed (HTTP ${resp.status}).`, true);
+        setStatus(detailText(json?.detail ?? json?.message) || `Request failed (HTTP ${resp.status}).`, true);
         return null;
       }
       setStatus("");

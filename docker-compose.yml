@@ -14,13 +14,13 @@ x-service: &svc
 services:
   score-svc:
     <<: *svc
-    command: ["uvicorn", "cvtool.score.app:app", "--host", "0.0.0.0", "--port", "8080"]
+    command: ["uvicorn", "cvtool.score.app:app", "--host", "0.0.0.0", "--port", "8080", "--timeout-keep-alive", "75"]
   rewrite-svc:
     <<: *svc
-    command: ["uvicorn", "cvtool.rewrite.app:app", "--host", "0.0.0.0", "--port", "8080"]
+    command: ["uvicorn", "cvtool.rewrite.app:app", "--host", "0.0.0.0", "--port", "8080", "--timeout-keep-alive", "75"]
   cover-svc:
     <<: *svc
-    command: ["uvicorn", "cvtool.cover.app:app", "--host", "0.0.0.0", "--port", "8080"]
+    command: ["uvicorn", "cvtool.cover.app:app", "--host", "0.0.0.0", "--port", "8080", "--timeout-keep-alive", "75"]
   web:
     image: nginx:alpine
     volumes:
@@ -42,7 +42,7 @@ services:
       KONG_NGINX_HTTP_CLIENT_BODY_BUFFER_SIZE: 6m
       KONG_PROXY_LISTEN: 0.0.0.0:8000
       KONG_ADMIN_LISTEN: 127.0.0.1:8001
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
     volumes:
       - ./kong/kong.yml:/kong/kong.yml:ro
     networks: [internal]
