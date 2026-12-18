@@ -10,7 +10,7 @@ For an `/api/*` request the plugins run in priority order (highest first):
 
 | Order | Plugin | Priority | Job |
 |---|---|---|---|
-| 1 | `pre-function` (`kong/user_id.lua`) | 1000000 | Clears any client `X-User-Id` (and `X_User_Id`-style spellings), returns 401 unless `Authorization` is exactly `Bearer <jwt>` with a `sub`, then sets `X-User-Id` from `sub` |
+| 1 | `pre-function` (`kong/user_id.lua`) | 1000000 | Clears any client `X-User-Id` (and `X_User_Id`-style spellings), returns 401 unless `Authorization` is exactly `Bearer <jwt>` whose claims have a `sub`, `role` of `authenticated` and no `is_anonymous: true` (so the project's anon key and anonymous sign-ins are refused), then sets `X-User-Id` from `sub` |
 | 2 | `jwt` | 1450 | Verifies ES256 signature, `exp`, and that `iss` matches the stored key |
 | 3 | `request-size-limiting` | 951 | Rejects bodies over 5 MB with 413 |
 | 4 | `rate-limiting` | 910 | Counts per `X-User-Id`; 429 with `Retry-After` |
@@ -44,7 +44,10 @@ code() { curl -s -o /dev/null -w '%{http_code}\n' "$@"; }
 U=http://localhost:8000
 ```
 
-To switch back to real Supabase login: `unset COMPOSE_FILE`, then
+`mint_token.py` puts `role: authenticated` in every token; pass `--role anon` to see
+Kong refuse one.
+
+To switch back to real Supabase login (setup: [supabase-setup.md](supabase-setup.md)): `unset COMPOSE_FILE`, then
 `services/.venv/bin/python scripts/render_kong.py` (reads your real `.env`) and
 `docker compose up -d --force-recreate kong`.
 
@@ -116,23 +119,37 @@ hitting the limit does not touch B.
 ## 4. A client-supplied X-User-Id is ignored
 
 Spoofing a different user should not dodge the limit, and should not blame
-someone else.
+someone else. Stay under the limit here: a request Kong answers with 429 never
+reaches the service, so it cannot show what the service saw.
 
 ```bash
 SA=spoof-a-$RANDOM
-for i in 1 2 3; do code -H "Authorization: Bearer $(tok $SA)" $U/api/cover/health; done
-# A is now at the limit. Pretend to be a fresh user: still counted as A -> 429
+# a spoofed header, two spellings, both still under the limit (3/min) -> 200
 code -H "Authorization: Bearer $(tok $SA)" -H "X-User-Id: someone-else" $U/api/cover/health
 code -H "Authorization: Bearer $(tok $SA)" -H "X_User_Id: someone-else" $U/api/cover/health
-# the service saw the real user, not the spoof
+# what the service logged: the real sub, never the spoof
+docker compose logs --tail 10 cover-svc | grep "user=" | grep -v "user=-"
 docker compose logs --tail 10 cover-svc | grep -c "user=someone-else"
 ```
 
-Expected: `200 200 200`, then `429`, `429`, and the final count is `0`.
+Expected: `200`, `200`, then two log lines like
+`service=cover user=spoof-a-13570 path=/health status=200` (the `$RANDOM`
+number will differ), and a final count of `0`. (The `grep -v "user=-"` hides
+the compose healthcheck lines, which carry no user.)
+
+Real run (test-key mode):
+
+```text
+200
+200
+cover-svc-1  | INFO cvtool.access: service=cover user=spoof-a-13570 path=/health status=200   (x2)
+0
+```
 
 What Kong did: the Lua step deletes every spelling of `X-User-Id` before it
-sets the header from the verified token's `sub`. The limit and the service
-log both use that value.
+sets the header from the verified token's `sub`, so the service logs the real
+user. The rate limiter counts the same value, so a spoof cannot buy a fresh
+quota either: send a 4th request with a spoofed header and it is still a `429`.
 
 ## 5. Each /api path reaches a different container
 

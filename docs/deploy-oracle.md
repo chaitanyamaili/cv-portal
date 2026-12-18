@@ -70,8 +70,10 @@ cp .env.example .env
 Edit `.env`:
 
 - `ANTHROPIC_API_KEY` set, `LLM_BACKEND=anthropic`
-- `JWT_ISSUER` and `JWT_PUBLIC_KEY_FILE` for your Supabase project
-  (`scripts/jwks_to_pem.py <jwks_url> > kong/jwt_public.pem` produces the PEM)
+- `JWT_ISSUER` and `JWT_PUBLIC_KEY_FILE` for your Supabase project; set up
+  the project first (sign-ups off, ES256 key, issuer check, spend limit) per
+  [supabase-setup.md](supabase-setup.md). Make the PEM after the venv in step 6
+  exists: `~/cvtool-venv/bin/python scripts/jwks_to_pem.py <jwks_url> > kong/jwt_public.pem`
 - `ACME_DOMAIN=my-cv-tool.duckdns.org`
 - `ACME_EMAIL=you@example.com`
 
@@ -81,16 +83,22 @@ domain: the page calls `/api/*` on its own origin.
 
 ## 6. Render the Kong config and start
 
+The venv lives in your home directory (not `/tmp`, which is cleared on
+reboot) and is reused for updates. `jinja2` renders the config; `pyjwt` and
+`cryptography` are what `jwks_to_pem.py` imports.
+
 ```bash
-python3 -m venv /tmp/v && /tmp/v/bin/pip install jinja2
-/tmp/v/bin/python scripts/render_kong.py --oracle
+python3 -m venv ~/cvtool-venv && ~/cvtool-venv/bin/pip install jinja2 pyjwt cryptography
+~/cvtool-venv/bin/python scripts/jwks_to_pem.py https://<ref>.supabase.co/auth/v1/.well-known/jwks.json > kong/jwt_public.pem
+~/cvtool-venv/bin/python scripts/render_kong.py --oracle
 docker compose -f docker-compose.yml -f docker-compose.oracle.yml up -d --build --wait
 ```
 
 `--oracle` adds the global `acme` plugin and fails if `ACME_DOMAIN` or
 `ACME_EMAIL` is empty. The override publishes `80:8000` and `443:8443` on
 Kong only (it replaces the base file's `8000:8000` with `!override`, so 8000
-is not exposed), and adds a Redis container (named volume `redis-data`) where
+is not exposed; `!override` needs Docker Compose 2.24 or newer, so check
+`docker compose version`), and adds a Redis container (named volume `redis-data`) where
 the acme plugin stores its account and certificates, so they survive restarts.
 
 ## 7. Get the certificate
@@ -123,18 +131,24 @@ repeated failures, so confirm DNS and port 80 first. The endpoint behavior
 was checked against the plugin source in the `kong:3.9` image; the full
 issuance flow has not been run.
 
+Warning: port 80 serves plain HTTP. Never send a token or log in over it;
+use the `https://` URL. Add an HTTP-to-HTTPS redirect before real use, keeping
+`/.well-known/acme-challenge` on HTTP so certificate renewal still works.
+The Kong config does not have one yet.
+
 ## 8. Supabase
 
 In the Supabase dashboard, Authentication > URL Configuration, add
 `https://my-cv-tool.duckdns.org` to the redirect URLs (the page sends
-`emailRedirectTo: location.origin`). Keep sign-ups restricted to your test
-accounts.
+`emailRedirectTo: location.origin`). Public sign-ups and anonymous sign-ins
+must stay off; see [supabase-setup.md](supabase-setup.md). Time 3 to 5 real
+rewrites there as well.
 
 ## Updating
 
 ```bash
 git pull
-/tmp/v/bin/python scripts/render_kong.py --oracle    # only if kong/ or .env changed
+~/cvtool-venv/bin/python scripts/render_kong.py --oracle    # only if kong/ or .env changed
 docker compose -f docker-compose.yml -f docker-compose.oracle.yml up -d --build --wait
 ```
 
