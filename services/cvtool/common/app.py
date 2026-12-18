@@ -23,7 +23,7 @@ def _configure_access_log() -> None:
 def create_app(name: str) -> FastAPI:
     _configure_access_log()
     MultiPartParser.spool_max_size = 6 * 1024 * 1024
-    app = FastAPI(title=f"cvtool-{name}")
+    app = FastAPI(title=f"cvtool-{name}", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.get("/health")
     def health():

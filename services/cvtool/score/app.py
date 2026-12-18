@@ -1,4 +1,5 @@
 from fastapi import File, Form, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from cvtool.common.app import call_llm, create_app
 from cvtool.common.inputs import read_cv_input
@@ -11,7 +12,8 @@ app = create_app("score")
 @app.post("/")
 async def score(cv: UploadFile = File(...), job_description: str = Form(...)):
     inp = await read_cv_input(cv, job_description)
-    result = call_llm(
+    result = await run_in_threadpool(
+        call_llm,
         name="score_cv",
         schema=SCORE_SCHEMA,
         system=SCORE_SYSTEM,

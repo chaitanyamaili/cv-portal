@@ -73,7 +73,7 @@ def test_rewrite_returns_docx(docx_cv_bytes):
 
 
 def test_cover_returns_letter_and_docx(text_pdf_bytes):
-    r = post("cover", text_pdf_bytes, data={"tone": "friendly"})
+    r = post("cover", text_pdf_bytes, data={"tone": "warm"})
     assert r.status_code == 200
     body = r.json()
     assert body["filename"] == "cover-letter.docx"
@@ -198,3 +198,49 @@ def test_unhandled_exception_logs_500(monkeypatch):
     r = TestClient(app, raise_server_exceptions=False).get("/explode")
     assert r.status_code == 500
     assert "service=boom user=- path=/explode status=500" in stream.getvalue()
+
+
+def test_cover_rejects_unknown_tone_422(text_pdf_bytes):
+    r = post("cover", text_pdf_bytes, data={"tone": "friendly"})
+    assert r.status_code == 422
+    assert "professional, warm, enthusiastic, concise" in r.json()["detail"]
+
+
+def test_cover_rejects_unknown_tone_without_llm_call(text_pdf_bytes):
+    with patch("cvtool.common.app.complete_json") as m:
+        post("cover", text_pdf_bytes, data={"tone": "friendly"})
+    m.assert_not_called()
+
+
+def test_docs_endpoints_disabled():
+    c = client("score")
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert c.get(path).status_code == 404
+
+
+async def test_slow_llm_does_not_block_health(text_pdf_bytes, monkeypatch):
+    """The sync Claude call must run off the event loop, so /health stays fast."""
+    import asyncio
+    import time
+
+    import httpx
+
+    def slow(**kwargs):
+        time.sleep(1.0)
+        return {"score": 50, "matched_keywords": [], "missing_keywords": [],
+                "strengths": [], "gaps": [], "suggestions": []}
+
+    monkeypatch.setattr("cvtool.common.app.complete_json", slow)
+    transport = httpx.ASGITransport(app=score_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+        slow_req = asyncio.create_task(
+            c.post("/", files={"cv": ("cv.pdf", text_pdf_bytes)}, data=JD)
+        )
+        await asyncio.sleep(0.2)  # let the slow call get in flight
+        start = time.monotonic()
+        health = await c.get("/health")
+        elapsed = time.monotonic() - start
+        assert health.status_code == 200
+        assert elapsed < 0.5
+        assert not slow_req.done()
+        assert (await slow_req).status_code == 200
