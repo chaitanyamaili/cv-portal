@@ -37,8 +37,10 @@ def user(name):
     return f"{name}-{uuid.uuid4().hex[:8]}"
 
 
-def token(sub, iss=ISS, exp_seconds=300):
-    claims = {"iss": iss, "exp": int(time.time()) + exp_seconds}
+def token(sub, iss=ISS, exp_seconds=300, **extra):
+    claims = {"iss": iss, "exp": int(time.time()) + exp_seconds, "role": "authenticated"}
+    claims.update(extra)
+    claims = {k: v for k, v in claims.items() if v is not None}
     if sub is not None:
         claims["sub"] = sub
     return jwt.encode(claims, _read("GW_PRIVATE_KEY"), algorithm="ES256")
@@ -95,7 +97,8 @@ def test_hs256_token_401():
     # Alg confusion: HMAC-sign with the public key bytes as the secret.
     # Built by hand because PyJWT refuses a PEM as an HMAC secret.
     head = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    claims = {"sub": user("hs256"), "iss": ISS, "exp": int(time.time()) + 300}
+    claims = {"sub": user("hs256"), "iss": ISS, "exp": int(time.time()) + 300,
+              "role": "authenticated"}
     body = b64url(json.dumps(claims).encode())
     signing_input = f"{head}.{body}".encode()
     sig = hmac.new(_read("GW_PUBLIC_KEY"), signing_input, hashlib.sha256).digest()
@@ -157,6 +160,25 @@ def test_malformed_bearer_with_underscore_spoof_rejected(prefix):
 
 def test_token_without_sub_401():
     assert get("/api/score/health", bearer(token(None))).status_code == 401
+
+
+def test_anon_role_token_401():
+    tok = token(user("anon"), role="anon")
+    assert get("/api/score/health", bearer(tok)).status_code == 401
+
+
+def test_token_without_role_401():
+    assert get("/api/score/health", bearer(token(user("norole"), role=None))).status_code == 401
+
+
+def test_anonymous_sign_in_token_401():
+    tok = token(user("anonymous"), is_anonymous=True)
+    assert get("/api/score/health", bearer(tok)).status_code == 401
+
+
+def test_is_anonymous_false_still_ok():
+    tok = token(user("notanon"), is_anonymous=False)
+    assert get("/api/score/health", bearer(tok)).status_code == 200
 
 
 def test_limits_are_per_route():

@@ -1,7 +1,9 @@
 -- Sets X-User-Id from the token's sub so rate-limiting can count per user.
 -- Decoding without verifying is safe: jwt (priority 1450) verifies the same
 -- token before rate-limiting (910) reads the header. Fails closed (401) if no
--- sub can be derived, so no request reaches rate-limiting without one.
+-- sub can be derived, so no request reaches rate-limiting without one. Also
+-- 401s unless role == "authenticated" and is_anonymous is not true: any token
+-- the Supabase project signs (anon key, anonymous sign-in) would otherwise pass.
 local cjson = require "cjson.safe"
 
 local function deny()
@@ -26,6 +28,9 @@ payload = payload:gsub("-", "+"):gsub("_", "/")
 payload = payload .. string.rep("=", (4 - #payload % 4) % 4)
 local claims = cjson.decode(ngx.decode_base64(payload) or "")
 if type(claims) ~= "table" or type(claims.sub) ~= "string" or claims.sub == "" then
+  return deny()
+end
+if claims.role ~= "authenticated" or claims.is_anonymous == true then
   return deny()
 end
 kong.service.request.set_header("X-User-Id", claims.sub)

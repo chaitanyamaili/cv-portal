@@ -1,6 +1,6 @@
 """Mint a JWT for exercising Kong locally.
 
-Usage: mint_token.py --key <pem> --iss <iss> --sub <sub> [--alg ES256|HS256] [--exp-seconds N]
+Usage: mint_token.py --key <pem> --iss <iss> --sub <sub> [--alg ES256|HS256] [--exp-seconds N] [--role ROLE]
 
 ES256 signs with the private key PEM. HS256 uses the file's bytes as the HMAC
 secret: pass the *public* key to demonstrate that Kong refuses alg confusion.
@@ -36,10 +36,13 @@ def main() -> None:
     parser.add_argument("--sub", required=True)
     parser.add_argument("--alg", choices=["ES256", "HS256"], default="ES256")
     parser.add_argument("--exp-seconds", type=int, default=3600)
+    parser.add_argument("--role", default="authenticated",
+                        help='"role" claim; Kong only accepts "authenticated" (default)')
     args = parser.parse_args()
 
     key = args.key.read_bytes()
-    claims = {"sub": args.sub, "iss": args.iss, "exp": int(time.time()) + args.exp_seconds}
+    claims = {"sub": args.sub, "iss": args.iss, "exp": int(time.time()) + args.exp_seconds,
+              "role": args.role}
     if args.alg == "HS256":
         print(hs256(claims, key))
     else:
