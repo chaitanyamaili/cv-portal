@@ -22,7 +22,7 @@ async def score(cv: UploadFile = File(...), job_description: str = Form(...)):
     )
     raw = result["score"]
     if isinstance(raw, bool) or not isinstance(raw, (int, float)):
-        raise LLMError("Claude returned a non-numeric score")
+        raise LLMError("Model returned a non-numeric score")
     return {
         "score": max(0, min(100, int(raw))),
         **{k: result[k] for k in SCORE_SCHEMA["required"] if k != "score"},

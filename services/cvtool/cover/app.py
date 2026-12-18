@@ -30,7 +30,7 @@ async def cover(
     )
     letter = result["letter"]
     if not isinstance(letter, str):
-        raise LLMError("Claude letter was not text")
+        raise LLMError("Model letter was not text")
     return {
         "letter": letter,
         "docx_base64": base64.b64encode(letter_to_docx(letter)).decode(),

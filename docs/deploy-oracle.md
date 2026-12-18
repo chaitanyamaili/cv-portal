@@ -69,7 +69,8 @@ cp .env.example .env
 
 Edit `.env`:
 
-- `ANTHROPIC_API_KEY` set, `LLM_BACKEND=anthropic`
+- `LLM_BACKEND` plus its key: `gemini` + `GEMINI_API_KEY` (free tier) or
+  `anthropic` + `ANTHROPIC_API_KEY`; see [llm-backends.md](llm-backends.md)
 - `JWT_ISSUER` and `JWT_PUBLIC_KEY_FILE` for your Supabase project; set up
   the project first (sign-ups off, ES256 key, issuer check, spend limit) per
   [supabase-setup.md](supabase-setup.md). Make the PEM after the venv in step 6

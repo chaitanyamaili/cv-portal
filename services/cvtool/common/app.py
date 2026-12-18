@@ -31,10 +31,13 @@ def create_app(name: str) -> FastAPI:
 
     @app.exception_handler(LLMTimeout)
     async def _timeout(request: Request, exc: LLMTimeout):
+        # Messages are fixed strings (plus an HTTP code), never CV or model text.
+        log.warning("service=%s path=%s llm_error=%s", name, request.url.path, exc)
         return JSONResponse({"detail": "The AI took too long. Try again."}, status_code=504)
 
     @app.exception_handler(LLMError)
     async def _llm_error(request: Request, exc: LLMError):
+        log.warning("service=%s path=%s llm_error=%s", name, request.url.path, exc)
         return JSONResponse({"detail": "The AI response was unusable. Try again."}, status_code=502)
 
     @app.middleware("http")
@@ -60,5 +63,5 @@ def call_llm(*, name: str, schema: dict, system: str, user: str, max_tokens: int
     """complete_json plus validation that the result is an object with every required key."""
     result = complete_json(name=name, schema=schema, system=system, user=user, max_tokens=max_tokens)
     if not isinstance(result, dict) or any(k not in result for k in schema["required"]):
-        raise LLMError("Claude result did not match the schema")
+        raise LLMError("Model result did not match the schema")
     return result

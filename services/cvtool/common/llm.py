@@ -1,9 +1,16 @@
-"""Thin Claude wrapper: a structured-output (JSON schema) call in, parsed JSON out."""
+"""LLM wrapper: a structured-output (JSON schema) call in, parsed JSON out.
+
+LLM_BACKEND picks the provider: "anthropic" (default, Claude), "gemini", or
+"fake" (canned responses, no network).
+"""
 import copy
 import json
 import os
 
 import anthropic
+
+from cvtool.common import llm_gemini
+from cvtool.common.llm_errors import LLMError, LLMTimeout
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
 TIMEOUT_SECONDS = 100  # no retries, so wall clock stays under Kong's 120 s read_timeout
@@ -11,12 +18,7 @@ TIMEOUT_SECONDS = 100  # no retries, so wall clock stays under Kong's 120 s read
 _client: anthropic.Anthropic | None = None
 
 
-class LLMError(Exception):
-    pass
-
-
-class LLMTimeout(LLMError):
-    pass
+__all__ = ["LLMError", "LLMTimeout", "complete_json"]
 
 
 FAKE_RESPONSES: dict[str, dict] = {
@@ -58,8 +60,11 @@ def _get_client() -> anthropic.Anthropic:
 
 
 def complete_json(*, name: str, schema: dict, system: str, user: str, max_tokens: int) -> dict:
-    if os.environ.get("LLM_BACKEND") == "fake":
+    backend = os.environ.get("LLM_BACKEND", "anthropic")
+    if backend == "fake":
         return copy.deepcopy(FAKE_RESPONSES[name])
+    if backend == "gemini":
+        return llm_gemini.complete_json(schema=schema, system=system, user=user, max_tokens=max_tokens)
 
     try:
         resp = _get_client().beta.messages.create(

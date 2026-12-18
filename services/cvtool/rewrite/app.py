@@ -27,7 +27,7 @@ async def rewrite(cv: UploadFile = File(...), job_description: str = Form(...)):
         structured = StructuredCV.from_dict(result)
         docx_bytes = cv_to_docx(structured)
     except (KeyError, TypeError, ValueError, AttributeError) as e:
-        raise LLMError("Claude CV structure was invalid") from e
+        raise LLMError("Model CV structure was invalid") from e
     return {
         "changes": result["changes"],
         "docx_base64": base64.b64encode(docx_bytes).decode(),
