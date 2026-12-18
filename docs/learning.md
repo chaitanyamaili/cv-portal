@@ -24,6 +24,7 @@ Test-key mode makes Kong trust a throwaway key pair you hold, so you can mint
 any token you like. No Supabase needed. Run from the repo root.
 
 ```bash
+cp -n .env.example .env     # compose reads .env; the services run with LLM_BACKEND=fake below, so no API key is needed
 export K=$(mktemp -d)
 export COMPOSE_FILE=docker-compose.yml:docker-compose.test.yml
 openssl ecparam -name prime256v1 -genkey -noout -out $K/private.pem

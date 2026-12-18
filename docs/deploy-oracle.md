@@ -95,18 +95,33 @@ the acme plugin stores its account and certificates, so they survive restarts.
 
 ## 7. Get the certificate
 
-The acme plugin answers Let's Encrypt's HTTP-01 challenge on port 80. Request
-the first certificate and then check HTTPS:
+The acme plugin answers Let's Encrypt's HTTP-01 challenge on port 80, so port
+80 must reach Kong from the internet (VCN list, VM iptables, DNS pointing at
+the VM). The `/` web route matches every path, so the challenge request
+reaches the global plugin.
+
+Request the first certificate through Kong's Admin API. The `POST /acme`
+endpoint requires `host=<your-domain>` (400 without it). The admin API
+listens on 127.0.0.1 inside the kong container, and the `kong:3.9` image
+has neither `curl` nor `wget`. Run a throwaway curl container in Kong's
+network namespace:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.oracle.yml exec kong \
-  curl -s -X POST http://127.0.0.1:8001/acme
+KONG=$(docker compose -f docker-compose.yml -f docker-compose.oracle.yml ps -q kong)
+docker run --rm --network container:$KONG curlimages/curl \
+  -s -X POST http://127.0.0.1:8001/acme -d host=my-cv-tool.duckdns.org
 curl -I https://my-cv-tool.duckdns.org/
 ```
 
+Success is a 201 with "certificate for host ... is created". Without the
+call, the plugin may also create the certificate on the first HTTPS request;
+the explicit call just gives a clear error message if it fails. List stored
+certificates with `GET /acme/certificates` on the same address.
+
 If this fails, read `docker compose ... logs kong`. Let's Encrypt rate-limits
-repeated failures, so confirm DNS and port 80 first. Verify the plugin
-behavior against the Kong 3.9 acme docs; this flow is untested here.
+repeated failures, so confirm DNS and port 80 first. The endpoint behavior
+was checked against the plugin source in the `kong:3.9` image; the full
+issuance flow has not been run.
 
 ## 8. Supabase
 
